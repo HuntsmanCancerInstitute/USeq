@@ -37,12 +37,13 @@ public class TempusDataWranglerV3 {
 	private File smmDirectory = null;
 	private File smmRegistryDirectory = null;
 	private int minimumDaysOld = 7;
-	private String numProcThreads = "10";
+	private String numProcThreads = "1"; // rw can't handle any higher number
 	private String awsPath = "aws";
 	private String profile = "tempus";
 	private boolean verbose = false;
 	private File pmrParsedForTempus = null;
 	private File tempusDataBucketList = null;
+	private boolean downloadData = true;
 	
 	//from the Tempus data bucket
 	private ArrayList<String> jsonObjectLines = new ArrayList<String>();
@@ -115,7 +116,7 @@ public class TempusDataWranglerV3 {
 			TempusV3JsonSummary sum = TempusV3Json2Vcf.parseJsonNoVariants(json);
 			if (sum != null) sums.add(sum);
 		}
-		IO.pl("\t"+sums.size()+" v3 schema jsons");
+		IO.pl("\t"+sums.size()+" v3+ schema jsons");
 
 		IO.pl("\nGrouping by tempusOrderId...");
 		orderCollections = new HashMap<String, TempusV3JsonCollection>();
@@ -130,7 +131,6 @@ public class TempusDataWranglerV3 {
 
 		}
 		IO.pl("\t"+orderCollections.size()+"\tOrders");
-		
 		
 		IO.pl("\nRemoving duplicate summaries with an appended report...");
 		for (String tempusOrderId: orderCollections.keySet()) {
@@ -304,7 +304,7 @@ public class TempusDataWranglerV3 {
 	private void downloadDatasetsV3() throws Exception {
 		pl("\nDownloading files and building TNRunner run folders for "+finalOrdersToProcess.size());
 
-		ArrayList<String> cmdsToExecute = new ArrayList<String>();
+		ArrayList<String[]> cmdsToExecute = new ArrayList<String[]>();
 		ArrayList<File> tarFiles = new ArrayList<File>();
 		
 		for (TempusDataWranglerTumorV3 o : finalOrdersToProcess) {
@@ -315,12 +315,17 @@ public class TempusDataWranglerV3 {
 			//collect download cmds
 			o.addVcfTarDownloadCmds(cmdsToExecute, bucketURI, profile, verbose, tarFiles);
 		}
-		IO.pl("\tFiles to sync "+cmdsToExecute.size()+"  to untar "+tarFiles.size());
+		IO.pl("\tFiles to sync "+cmdsToExecute.size()+", to untar "+tarFiles.size());
 		
+		if (downloadData == false) {
+			IO.pl("\nThe following are download cmds that would be executed: ");
+			for (String[] cmd: cmdsToExecute) IO.pl(Misc.stringArrayToString(cmd, "\t"));
+			Misc.printErrAndExit("\nExiting without downloading files");
+		}
 		//anything to download
 		if (cmdsToExecute.size()!=0) {
 			pl("\t"+cmdsToExecute.size()+"\tFiles to sync");
-			executeInParallel(cmdsToExecute);
+			executeWithRetries(cmdsToExecute, 3);
 		}
 
 		//anything to untar?
@@ -341,16 +346,17 @@ public class TempusDataWranglerV3 {
 	}
 	
 	private void unTarArchives(ArrayList<File> tarFiles) throws Exception {
-		ArrayList<String> cmdsToExecute = new ArrayList<String>();
+		ArrayList<String[]> cmdsToExecute = new ArrayList<String[]>();
 		for (File t: tarFiles) {
 			String tarPath = t.getCanonicalPath();
-			String cmd = "tar -xf "+ tarPath+ " -C "+ t.getCanonicalFile().getParent()+"/";	
+			String[] cmd = new String[]{"tar", "-xf", tarPath, "-C",t.getCanonicalFile().getParent()+"/"};	
 			cmdsToExecute.add(cmd);
 		}
-		executeInParallel(cmdsToExecute);
+		executeWithRetries(cmdsToExecute, 3);
 	}
 	
-	private void executeInParallel(ArrayList<String> cmdsToExecute) throws Exception {
+	// this keeps failing on redwood, just download one at a time
+	private void executeInParallelDONTUSE(ArrayList<String> cmdsToExecute) throws Exception {
 		//write out the cmds
 		File tmpExec = new File(System.getProperty("java.io.tmpdir")+"/tempusDataWranglerCmdsForParallel.txt");
 		IO.writeArrayList(cmdsToExecute, tmpExec);
@@ -359,6 +365,21 @@ public class TempusDataWranglerV3 {
 		};
 		int exitCode = executeReturnExitCode(cmd, verbose, null);
 		if (exitCode !=0) throw new IOException("Parallel execution failed, for "+Misc.stringArrayToString(cmd, " "));
+	}
+	
+	// running with parallel keeps failing on redwood, just one thread with retries
+	private void executeWithRetries(ArrayList<String[]> cmdsToExecute, int numRetries) throws Exception {
+		for (String[] cmd: cmdsToExecute) {
+			boolean failed = true;
+			for (int i=0; i< numRetries; i++) {
+				int exitCode = executeReturnExitCode(cmd, verbose, null);
+				if (exitCode == 0) {
+					failed = false;
+					break;
+				}
+			}
+			if (failed) throw new IOException("Execution failed, for "+Misc.stringArrayToString(cmd, " ")+" after "+numRetries+" retries. Exiting.");
+		}
 	}
 
 	private void parseTempusDataBucketFile() throws IOException {
@@ -481,6 +502,7 @@ public class TempusDataWranglerV3 {
 						case 'm': pmrParsedForTempus = new File(args[++i]); break;
 						case 'd': tempusDataBucketList = new File(args[++i]); break;
 						case 'v': verbose = true; break;
+						case 'n': downloadData = false; break;
 						default: Misc.printErrAndExit("\nProblem, unknown option! " + mat.group());
 						}
 					}
@@ -545,19 +567,19 @@ public class TempusDataWranglerV3 {
 	public static void printDocs(){
 		IO.pl("\n" +
 				"**************************************************************************************\n" +
-				"**                         Tempus Data Wrangler V3 : July 2026                      **\n" +
+				"**                          Tempus Data Wrangler V3 : Nov 2026                      **\n" +
 				"**************************************************************************************\n" +
 				"The Tempus Data Wrangler downloads complete patient datasets from an AWS bucket, parses\n"+
 				"the json test files for patient info, fetches/makes coreIds using the SubjectMatchMaker\n"+
 				"app and assembles TNRunner compatible analysis directories. Deidentified versions of the\n"+
 				"json reports are saved. Do look at the log output at the failing patient datasets and\n"+
 				"resolve the issues (e.g. broken/missing jsons, multiple DNA/RNA tars, etc.). This tool\n"+
-				"works with json schema's 3.x+ and ignores others. For each patient tumor sample, all\n"+
-				"of the associated json reports (RS, cfDNA, xT, PDL, MMR, etc. ) and associated vcf\n"+
+				"works with json schema's 3.x+, 4.x+ and ignores others. For each patient tumor sample,\n"+
+				"all of the associated json reports (RS, cfDNA, xT, PDL, MMR, etc. ) and associated vcf\n"+
 				"files in the ClinicalReport folder for processing with the USeq TempusV3Json2Vcf app.\n"+
 				"Tar.gz files are uncompressed and the fastq.gz files placed in the Fastq/ folders.\n"+
 				"\nRequired system apps: AWS CLI (https://aws.amazon.com/cli) and parallel \n"+
-				"(https://www.gnu.org/software/parallel)\n"+
+				"https://www.gnu.org/software/parallel\n"+
 				
 				"\nOptions:\n"+
 				"-j Directory to build patient job folders\n" +
@@ -578,6 +600,7 @@ public class TempusDataWranglerV3 {
 				"      s3://hcibioinfo-patient-molecular-repo --recursive | grep manifest.txt | grep\n"+
 				"      ClinicalReport > manifestFiles.txt'\n"+
 				"-v Verbose output.\n"+
+				"-n No downloads, just list download cmds that would be executed.\n"+
 				
 				"\nExample: java -jar pathToUSeq/Apps/TempusDataWranglerV3 -o 5 -j ~/Tempus/TJobs/ \n"+
 				"      -r ~/Tempus/JsonReports_PHI/ -c ~/SMM/Registry_PHI -t ~/SMM/SMM_Tmp_PHI \n"+

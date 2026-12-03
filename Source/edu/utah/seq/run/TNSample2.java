@@ -120,6 +120,8 @@ public class TNSample2 {
 
 		//look for json file and xml vcfs
 		File clinRepDir = new File (rootDir, "ClinicalReport");
+//this is getting deleted
+		
 		File[] jsonTestResults = IO.extractFiles(clinRepDir, ".json");
 		File[] xmls = IO.extractFiles(new File(rootDir, "ClinicalReport"), ".xml");
 		File[] vcfs = IO.extractFiles(clinRepDir, ".vcf.gz");
@@ -141,7 +143,11 @@ public class TNSample2 {
 
 		//Tempus, with v3+ multiple jsons and multiple vcf.gz
 		else if (jsonTestResults !=null && jsonTestResults.length>0 && vcfs !=null && vcfs.length>0) {
-			toLink = new File[]{clinRepDir, somaticVariants, new File(somaticVariants+".tbi"), };
+			toLink = new File[]{somaticVariants, new File(somaticVariants+".tbi")};
+			//copy in the ClinicalReport dir, don't link it!
+			File cr = new File(jobDir, clinRepDir.getName());
+			//already exists?
+			if (cr.exists() == false) IO.copyDirectoryRecursive(clinRepDir, cr, null);
 		}
 
 		else {
@@ -169,8 +175,13 @@ public class TNSample2 {
 				//remove the linked files
 				for (File f: toLink) {
 					Path p = f.toPath();
-					if (Files.isSymbolicLink(p)) Files.deleteIfExists(p);
+					if (Files.isSymbolicLink(p)) {
+						Files.delete(p);
+					}
 				}
+				//remove the ClinicalReport dir for the Tempus tests
+				File cr = new File(jobDir, clinRepDir.getName());
+				if (cr.exists()) IO.deleteDirectory(cr);
 
 				info.add("\tCOMPLETE "+jobDir);
 			}
@@ -178,6 +189,7 @@ public class TNSample2 {
 		}
 	}
 
+	//currently just works with Tempus
 	private void classifyTumors() throws IOException {
 		info.add("Classifying tumors...");
 		String failMessage = null;
@@ -213,10 +225,10 @@ public class TNSample2 {
 					clearAndFail(jobDir, "\tThe OncoTree workflow was marked COMPLETE but failed to find the Results/TumorClassifications/xxx.json in "+jobDir);
 					return;
 				}
-				//remove the linked files
-				for (File f: toLink) {
+				//remove the linked json file
+				for (File f: nameFile.values()) {
 					Path p = f.toPath();
-					if (Files.isSymbolicLink(p)) Files.deleteIfExists(p);
+					if (Files.isSymbolicLink(p) && f.getName().endsWith(".json")) Files.deleteIfExists(p);
 				}
 				info.add("\tCOMPLETE "+jobDir);
 			}
@@ -484,6 +496,7 @@ public class TNSample2 {
 	 * Returns false if all the file cannot be deleted or the directory is null.
 	 * Files contained within scheduled for deletion upon close will cause the return to be false.*/
 	public static void deleteDirectoryNotLinkedFiles(File dir){
+		
 		if (dir == null || dir.exists() == false) return;
 		if (dir.isDirectory()) {
 			File[] children = dir.listFiles();
@@ -812,6 +825,7 @@ public class TNSample2 {
 		//any files?
 		if (nameFile.size() == 0) {
 			createDNAAlignLinks(tumorTransFastqCram.getCramFastqs(), jobDir);
+			IO.copyViaFileChannel(tnRunner.getOncoKBConfig(), new File(jobDir, "oncoKB.config.txt"));
 			launch(jobDir, null, tnRunner.getRNAFusionDocs());
 		}
 
@@ -1627,7 +1641,7 @@ public class TNSample2 {
 		if (nameFile.containsKey("FAILED")){
 			if (restartFailedJobs && nameFile.containsKey("RESTARTED")==false){
 				//cancel any slurm jobs and delete the directory
-				TNSample2.cancelDeleteJobDir(nameFile, jobDir, info, true);
+				TNSample2.cancelDeleteJobDir(nameFile, jobDir, info, false);
 				restart(jobDir, toSoftLink, runDocs);
 				return true;
 			}
@@ -1658,8 +1672,8 @@ public class TNSample2 {
 			info.add("\tNo job status files in "+jobDir);
 			//restart it?
 			if (restartFailedJobs && nameFile.containsKey("RESTARTED")==false){
-				//cancel any slurm jobs and delete the directory
-				TNSample2.cancelDeleteJobDir(nameFile, jobDir, info, true);
+				//cancel any slurm jobs
+				TNSample2.cancelDeleteJobDir(nameFile, jobDir, info, false);
 				restart(jobDir, toSoftLink, runDocs);
 				return true;
 			}

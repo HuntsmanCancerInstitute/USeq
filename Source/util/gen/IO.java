@@ -6,6 +6,7 @@ import javax.servlet.http.*;
 import java.nio.*;
 import java.nio.channels.*;
 import java.nio.file.Files;
+import java.nio.file.LinkOption;
 import java.nio.file.Path;
 import java.util.*;
 import java.util.jar.JarFile;
@@ -1354,15 +1355,13 @@ public class IO {
 	
 	/**Creates symbolicLinks in the destinationDir*/
 	public static void createSymbolicLinks(File[] filesToLink, File destinationDir) throws IOException {
-		//remove any linked files, don't do this! 
 		File f = destinationDir.getCanonicalFile();
-		//for (File fn: filesToLink) new File(f, fn.getName()).delete();
 
-		//soft link in the new ones
+		//soft link in any that are missing
 		for (File fn: filesToLink) {
 			Path real = fn.toPath();
 			Path link = new File(f, fn.getName()).toPath();
-			Files.createSymbolicLink(link, real);
+			if (Files.exists(link, LinkOption.NOFOLLOW_LINKS) == false) Files.createSymbolicLink(link, real);
 		}
 	}
 	
@@ -2223,7 +2222,7 @@ public class IO {
 			}
 			in.close();
 		}catch(Exception e){
-			System.out.println("Prob loadFileInttoHash()");
+			System.err.println("Prob loadFileInttoHash()");
 			e.printStackTrace();
 		}
 		return names;

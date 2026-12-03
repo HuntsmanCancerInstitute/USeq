@@ -77,7 +77,7 @@ public class CarisPatient {
 					ready = false;
 					return false;
 				}
-				if (fileName.startsWith("RNA_")) rnaNames.add(fileName);
+				if (fileName.startsWith("RNA_") || fileName.startsWith("cfRNA_")) rnaNames.add(fileName);
 				else if (fileName.startsWith("DNA_")) dnaNames.add(fileName);
 				else {
 					cdw.getErrorMessages().add("Couldn't source the fastq type from "+tokens[3]);
@@ -172,7 +172,8 @@ public class CarisPatient {
 		testDir.mkdirs();
 		clinReportDir = new File (testDir, "/ClinicalReport/");
 		clinReportDir.mkdirs();
-		//move the report into the ClinicalReport folder
+		//make and then move the report into the ClinicalReport folder
+		carisXml.printDocument();
 		File deIdXml = carisXml.getDeidentifiedXmlFile();
 		File dest = new File(clinReportDir, deIdXml.getName());
 		//debugging, no longer working with move, trying copy and delete

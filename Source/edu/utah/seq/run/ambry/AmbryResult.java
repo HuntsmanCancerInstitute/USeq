@@ -5,6 +5,7 @@ import java.text.ParseException;
 import java.util.ArrayList;
 import java.util.Calendar;
 import java.util.Date;
+import java.util.HashMap;
 
 import org.apache.poi.ss.usermodel.Cell;
 import org.apache.poi.ss.usermodel.Row;
@@ -43,10 +44,10 @@ public class AmbryResult {
 	private ArrayList<AmbryGeneResult> geneResultsWithParsibleResults = new ArrayList<AmbryGeneResult>();
 	private boolean testedButNoGeneResults = false;
 	
-	public AmbryResult (Row xlsxRow, AmbryXlsxParser parser) throws IOException {
+	public AmbryResult (Row xlsxRow, AmbryXlsxParser parser, HashMap<String, String> old2NewTranscripts) throws IOException {
 		this.xlsxRow = xlsxRow;
 		this.parser = parser;
-		if (parsePatientKey(xlsxRow)) setResults();
+		if (parsePatientKey(xlsxRow)) setResults(old2NewTranscripts);
 	}
 	
 
@@ -109,7 +110,7 @@ public class AmbryResult {
 		return s;
 	}
 	
-	public void setResults() {
+	public void setResults(HashMap<String, String> old2NewTranscripts) {
 		specimenCollectionDate = getCellString(xlsxRow, parser.specimenCollectionDateIndex );
 		familialVariantPreviouslyIdentified = getCellString(xlsxRow, parser.familialVariantPreviouslyIdentifiedIndex );
 		orderType = getCellString(xlsxRow, parser.orderTypeIndex );
@@ -143,7 +144,7 @@ public class AmbryResult {
 				getCellString(xlsxRow, parser.chromosome1Index),
 				getCellString(xlsxRow, parser.genomicStart1Index),
 				getCellString(xlsxRow, parser.ref1Index),
-				getCellString(xlsxRow, parser.alt1Index));
+				getCellString(xlsxRow, parser.alt1Index), old2NewTranscripts);
 		if (agr.iscDotPass() || agr.isChromPass()) geneResultsWithParsibleResults.add(agr);
 		
 		String geneResult2 = getCellString(xlsxRow, parser.geneResult2Index );
@@ -160,7 +161,7 @@ public class AmbryResult {
 				getCellString(xlsxRow, parser.chromosome2Index),
 				getCellString(xlsxRow, parser.genomicStart2Index),
 				getCellString(xlsxRow, parser.ref2Index),
-				getCellString(xlsxRow, parser.alt2Index));
+				getCellString(xlsxRow, parser.alt2Index),old2NewTranscripts);
 		if (agr.iscDotPass() || agr.isChromPass()) geneResultsWithParsibleResults.add(agr);
 		
 		String geneResult3 = getCellString(xlsxRow, parser.geneResult3Index );
@@ -177,7 +178,7 @@ public class AmbryResult {
 				getCellString(xlsxRow, parser.chromosome3Index),
 				getCellString(xlsxRow, parser.genomicStart3Index),
 				getCellString(xlsxRow, parser.ref3Index),
-				getCellString(xlsxRow, parser.alt3Index));
+				getCellString(xlsxRow, parser.alt3Index),old2NewTranscripts);
 		if (agr.iscDotPass() || agr.isChromPass()) geneResultsWithParsibleResults.add(agr);
 		
 		String geneResult4 = getCellString(xlsxRow, parser.geneResult4Index );
@@ -194,7 +195,7 @@ public class AmbryResult {
 				getCellString(xlsxRow, parser.chromosome4Index),
 				getCellString(xlsxRow, parser.genomicStart4Index),
 				getCellString(xlsxRow, parser.ref4Index),
-				getCellString(xlsxRow, parser.alt4Index));
+				getCellString(xlsxRow, parser.alt4Index),old2NewTranscripts);
 		if (agr.iscDotPass() || agr.isChromPass()) geneResultsWithParsibleResults.add(agr);
 	}
 

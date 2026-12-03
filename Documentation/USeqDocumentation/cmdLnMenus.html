@@ -1,5 +1,5 @@
 
-			<html><head><title>USeq Command Line Menus 9.4.2
+			<html><head><title>USeq Command Line Menus 9.4.3
 			</title><style type=text/css>#rt{text-align:right; color: #000000; font-weight: bold}
 			#grBk {background-color: #CC9966;}TD {font-family: Verdana, Arial, Helvetica, sans-serif;
 			font-size:12;}H1 {color: #996633; font:arial; font-size:16;}H2 {color: #996633;
@@ -155,6 +155,8 @@
 				
 					<a href="#FastqRenamer">FastqRenamer</a><br>
 				
+					<a href="#FeatureCountMerger">FeatureCountMerger</a><br>
+				
 					<a href="#FetchGenomicSequences">FetchGenomicSequences</a><br>
 				
 					<a href="#FindNeighboringGenes">FindNeighboringGenes</a><br>
@@ -297,6 +299,8 @@
 				
 					<a href="#NovoalignPairedParser">NovoalignPairedParser</a><br>
 				
+					<a href="#OncoKB2FusionBed">OncoKB2FusionBed</a><br>
+				
 					<a href="#OncoKB2VCF">OncoKB2VCF</a><br>
 				
 					<a href="#OverdispersedRegionScanSeqs">OverdispersedRegionScanSeqs</a><br>
@@ -394,6 +398,8 @@
 					<a href="#TempusDataWranglerV3">TempusDataWranglerV3</a><br>
 				
 					<a href="#TempusJson2Vcf">TempusJson2Vcf</a><br>
+				
+					<a href="#TempusV3JsonSpecimenExporter">TempusV3JsonSpecimenExporter</a><br>
 				
 					<a href="#TempusPathoPrinter">TempusPathoPrinter</a><br>
 				
@@ -765,11 +771,11 @@ Example: java -Xmx4G -jar pathTo/USeq/Apps/AllelicMethylationDetector -s AMD
 </pre><br><p>
 				
 					<a name="AmbryDataWrangler"><pre>**************************************************************************************
-**                        Ambry Data Wrangler : January 2026                        **
+**                        Ambry Data Wrangler : Dec 2026                            **
 **************************************************************************************
-App for parsing xlsx bulk results spreadsheets to vcf, bed, and json results. Uses
-Jannovar to convert Ambry cDots to vcf coordinates. Uses Liftover to convert the hg19
-Ambry chrom pos ref alt to hg38. Patient results with cDots that cannot be converted
+App for parsing xlsx bulk results spreadsheets to vcf, bed, and json results. Uses the
+Biocommons API to convert Ambry cDots to vcf coordinates. Uses Liftover to convert the
+hg19 chrom pos ref alt to hg38. Patient results with cDots that cannot be converted
 and don't contain Ambry vcf info are skipped. Patient reports with no results are
 saved. Use the patientInfoForSMM_PHI.txt file to map patient PHI to PMR IDs. Use the  
 patientFileNames.txt to link the PMR IDs to the files written to the -r Dir.
@@ -777,10 +783,13 @@ patientFileNames.txt to link the PMR IDs to the files written to the -r Dir.
 Options:
 -x Directory containing xlsx files from Ambry
 -r Directory to write out the results.
--j Path to your jannovar-cli jar file, see https://github.com/charite/jannovar
--t Path to your jannovar serialized transcript file.
--f Path to your matching fasta reference file with fai index and dict files in the
-      parent directory.
+-j Path to the hgvs_to_vcf.py script.
+-f Path to your matching Hg38 fasta reference file with fai index and dict files in
+      the parent directory.
+-t Path to your matching b37/GRCh37 fasta reference file with fai index and dict files
+      in the parent directory.
+-o Path to a tab delimited file containing old to current transcript versions, e.g.
+      NM_002439.3	NM_002439.5, one per line.
 -p Path to the picard.jar executable.
 -c Path to the hg19ToHg38.over.chain.gz liftover chain file.
 -g Path to the gene region bed file for all interrogated Ambry genes.
@@ -789,10 +798,11 @@ Options:
 -s (Optional) Path to a directory containing the currentRegistry_xxx file for the PMR
       and SubjectMatchMaker. This will move the parsed dirs into a YJobs/PmrID/...
       structure
+-q Quiet output.
 
 Example: java -jar -Xmx2G ~/USeqApps/AmbryDataWrangler -x AmbryExpoFiles -r Results
-   -j ~/Apps/jannovar-cli-0.36.jar -f ~/Refs/hs38DH.fa -a ~/Refs/ambryPmr.txt -t 
-   ~/Refs/refseq_curated_109_hg38.ser -p ~/Apps/picard.jar -c 
+   -j ~/Apps/hgvs_to_vcf.py -f ~/Refs/hs38DH.fa -t ~/Refs/human_g1k_v37.fa -a 
+   ~/Refs/ambryPmr.txt -o ~/Refs/oldNewTranscriptVersions.txt -p ~/Apps/picard.jar -c 
    ~/Refs/hg19ToHg38.over.chain.gz -g ~/Refs/hg38AmbryGeneRegionsAug2025.bed 
    -s ~/PmrRegisry/
 **************************************************************************************
@@ -1552,14 +1562,14 @@ Example: java -Xmx1500M -jar pathTo/USeq/Apps/CalculatePerCycleErrorRate
 </pre><br><p>
 				
 					<a name="CarisDataWrangler"><pre>**************************************************************************************
-**                             Caris Data Wrangler : Oct 2024                       **
+**                             Caris Data Wrangler : Nov 2026                       **
 **************************************************************************************
 The Caris Data Wrangler downloads complete patient datasets from an AWS bucket, parses
 the xml test file for patient info, fetches/makes coreIds using the SubjectMatchMaker
 app and assembles TNRunner compatible analysis directories. If indicated, it will
 delete AWS objects that were successfully downloaded. A deidentified version of the
 xml report is saved. Do look at the log output at the failing patient datasets and
-resolve the issues (e.g. multiple xmls, multiple vcf, for the same Caris ID).
+resolve the issues (e.g. multiple xmls, multiple vcf, for the same Caris Id).
 
 Options:
 -b S3 URI where Caris files are placed
@@ -2470,6 +2480,23 @@ Options:
 
 Example: java -Xmx1G -jar pathToUSeq/Apps/FastqRenamer -f lob_1.fastq.gz
      -s lob_2.fastq.gz -d UniquifiedFastq/ 
+
+**************************************************************************************
+</pre><br><p>
+				
+					<a name="FeatureCountMerger"><pre>**************************************************************************************
+**                           Feature Count Merger: Oct 2026                         **
+**************************************************************************************
+Merges the xxx.count files generated by Subread's featureCount transcript abundance
+counter. See https://subread.sourceforge.net   Only the Geneid and final count value
+are saved.
+
+-d Path to a root directory containing sub folders with individual sample xxx.counts
+      (.gz/.zip OK) files. Recursive.
+-m (Optional) path to save the merged count file, must end in .gz
+
+Example: java -jar -Xmx1G pathTo/USeq/Apps/FeatureCountMerger -d Jobs/ -m 
+              mergedCounts.tsv.gz 
 
 **************************************************************************************
 </pre><br><p>
@@ -4345,6 +4372,23 @@ Example: java -Xmx1500M -jar pathToUSeq/Apps/NovoalignPairedParser -f /Novo/Run7
 **************************************************************************************
 </pre><br><p>
 				
+					<a name="OncoKB2FusionBed"><pre>**************************************************************************************
+**                            OncoKB 2 Fusion Bed : Oct 2026                        **
+**************************************************************************************
+Parses and combines the annotations for OncoKB for fusion gene results from the STAR
+Fusion workflow.  See the USeq StarFusion2Bed app.
+
+Required Params:
+-o Path to the output of the OncoKB FusionAnnotator.py script
+-b Path to the bed file output from the USeq StarFusion2Bed tool
+-m Path to write the combine bed file, must end in xxx.bed.gz
+
+Example: java -jar pathTo/USeq/Apps/OncoKB2FusionBed -o oncoKBFusionAnnotations.txt
+              -b simpleStarFusion2Bed.tmp.bed.gz -m annotatedStarFusion.bed.gz
+
+**************************************************************************************
+</pre><br><p>
+				
 					<a name="OncoKB2VCF"><pre>**************************************************************************************
 **                              OncoKB 2 VCF : Nov 2025                             **
 **************************************************************************************
@@ -5685,23 +5729,26 @@ Example: java -Xmx4G -jar pathTo/USeq/Apps/SRAProcessor -n SRP000401 /
 </pre><br><p>
 				
 					<a name="StarFusion2Bed"><pre>**************************************************************************************
-**                             STAR Fusion 2 Bed: June 2020                         **
+**                             STAR Fusion 2 Bed: Oct 2026                          **
 **************************************************************************************
 Parses STAR-Fusion output tsv files into bed format. Two bed entries are made per
-fusion to represent the left and right breakpoints +/- junction padding. The entire
-fusion line is placed in the bed name column, and the FFPM in the score column. See
+fusion to represent the left and right breakpoints +/- junction padding. See
 https://github.com/STAR-Fusion/STAR-Fusion/wiki#Outputs for details.
 
 Required Options:
 -s Path to one of the xxx.tsv STAR-Fusion output files, recommend using
       star-fusion.fusion_predictions.abridged.coding_effect.tsv 
 -b Path to the xxx.bed.gz output results file
+-o Path to a tsv file for OncoKB fusion annotation
+-p Bp of padding to use, defaults to +/- 500 from breakpoint.
+-i Produce condensed info output instead of full star line for easier interp
 
 Default Options:
 -p BP junction padding, defaults to 500
 
-Example: java -Xmx20G -jar pathToUSeq/Apps/StarFusion2Bed -b P13445.sf.bed.gz
+Example: java -Xmx2G -jar pathToUSeq/Apps/StarFusion2Bed -i -b P13445.sf.bed.gz
      -s P13445_SF/star-fusion.fusion_predictions.abridged.coding_effect.tsv
+     -o forOncoKBFusionAnno.txt
 
 **************************************************************************************
 </pre><br><p>
@@ -5753,20 +5800,20 @@ Example: java -jar pathToUSeq/Apps/TempusDataWrangler -b s3://tm-huntsman/
 </pre><br><p>
 				
 					<a name="TempusDataWranglerV3"><pre>**************************************************************************************
-**                         Tempus Data Wrangler V3 : July 2026                      **
+**                          Tempus Data Wrangler V3 : Nov 2026                      **
 **************************************************************************************
 The Tempus Data Wrangler downloads complete patient datasets from an AWS bucket, parses
 the json test files for patient info, fetches/makes coreIds using the SubjectMatchMaker
 app and assembles TNRunner compatible analysis directories. Deidentified versions of the
 json reports are saved. Do look at the log output at the failing patient datasets and
 resolve the issues (e.g. broken/missing jsons, multiple DNA/RNA tars, etc.). This tool
-works with json schema's 3.x+ and ignores others. For each patient tumor sample, all
-of the associated json reports (RS, cfDNA, xT, PDL, MMR, etc. ) and associated vcf
+works with json schema's 3.x+, 4.x+ and ignores others. For each patient tumor sample,
+all of the associated json reports (RS, cfDNA, xT, PDL, MMR, etc. ) and associated vcf
 files in the ClinicalReport folder for processing with the USeq TempusV3Json2Vcf app.
 Tar.gz files are uncompressed and the fastq.gz files placed in the Fastq/ folders.
 
 Required system apps: AWS CLI (https://aws.amazon.com/cli) and parallel 
-(https://www.gnu.org/software/parallel)
+https://www.gnu.org/software/parallel
 
 Options:
 -j Directory to build patient job folders
@@ -5787,6 +5834,7 @@ Options:
       s3://hcibioinfo-patient-molecular-repo --recursive | grep manifest.txt | grep
       ClinicalReport > manifestFiles.txt'
 -v Verbose output.
+-n No downloads, just list download cmds that would be executed.
 
 Example: java -jar pathToUSeq/Apps/TempusDataWranglerV3 -o 5 -j ~/Tempus/TJobs/ 
       -r ~/Tempus/JsonReports_PHI/ -c ~/SMM/Registry_PHI -t ~/SMM/SMM_Tmp_PHI 
@@ -5822,6 +5870,19 @@ Example: java -Xmx2G -jar pathToUSeq/Apps/TempusJson2Vcf -j /F1/TempusJsons
 **************************************************************************************
 </pre><br><p>
 				
+					<a name="TempusV3JsonSpecimenExporter"><pre>**************************************************************************************
+**                        Tempus V3 Json Specimen Exporter: Nov 2026                **
+**************************************************************************************
+Exports specimine information for pathology laboratory retrieval. Must be v3+
+
+Options:
+-j Path to a directory containing json report files downloaded from Tempus.
+
+Example: java -Xmx2G -jar pathToUSeq/Apps/TempusV3JsonSpecimenExporter -j Jsons/
+
+**************************************************************************************
+</pre><br><p>
+				
 					<a name="TempusPathoPrinter"><pre>**************************************************************************************
 **                           Tempus Patho Printer : July 2026                       **
 **************************************************************************************
@@ -5842,15 +5903,15 @@ Example: java -jar pathToUSeq/Apps/TempusPathoPrinter -j Reports -s Parsed -r -i
 </pre><br><p>
 				
 					<a name="TempusV3Json2Vcf"><pre>**************************************************************************************
-**                            Tempus V3 Json 2 Vcf: May 2026                        **
+**                            Tempus V3 Json 2 Vcf: Nov 2026                        **
 **************************************************************************************
-This app groups json v3+ Tempus reports by patient and tumor. It then merges the 
+This app groups json v3+ v4+ Tempus reports by patient and tumor. It then merges the 
 variant, IHC, MMR, RNA results and generates a combine vcf with both germline and 
 somatic snvs, indels, cnvs, and gene fusions.  Clinical attributes are included in the
 vcf header as well as written out to a spreadsheet. Vcfs from tumor only submissions
 may contain a mix of somatic and inherited variants. Vt normalize the exported vcfs,
 https://github.com/atks/vt and CrossMap https://github.com/liguowang/CrossMap the
-coordinates to hg38.
+coordinates to Hg38.
 
 Options:
 -j Path to a directory containing json and vcf files downloaded from Tempus for one
@@ -6003,12 +6064,12 @@ Example: java -Xmx4G -jar pathTo/USeq/Apps/Telescriptor -u hg19EnsTrans.ucsc -t 
 </pre><br><p>
 				
 					<a name="TNRunner2"><pre>**************************************************************************************
-**                                 TNRunner2 : May 2026                             **
+**                                 TNRunner2 : Oct 2026                             **
 **************************************************************************************
 TNRunner2 is designed to execute several containerized workflows on tumor normal
 datasets via a slurm cluster.  Based on the availability of paired fastq datasets, 
 alignments are run, somatic and germline variants are called, and concordance measured
-between sample crams. To execute TNRunner, create the following directory structure,
+between sample crams. To execute TNRunner2, create the following directory structure,
 link or copy in the corresponding paired end Illumina gzipped fastq files. To run 
 GATK Joint Genotyping on sample sets where this has been run before, delete the
  GermlineVariantCalling/GATK* and GATKJointGenotyping folders.
@@ -6047,7 +6108,7 @@ Setup Options:
 -C Workflow docs for launching GATK somatic variant calling.
 -m Workflow docs for launching MSI status calling.
 -a Workflow docs for launching variant annotation.
--o If -a provide an OncoKB configuration file, see the annotator.README.sh
+-o If -a or -f provide an OncoKB config file, see the annotator or starFusion README
 -O Workflow docs for OncoTree Tempus tumor classification
 -I Workflow docs for launching SpliceAI variant annotations.
 -b Workflow docs for launching sample concordance.

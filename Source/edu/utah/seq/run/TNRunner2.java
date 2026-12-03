@@ -781,6 +781,7 @@ public class TNRunner2 {
 			//RNA fusion docs
 			if (rnaFuseDir != null) {
 				if (rnaFuseDir.exists() == false) Misc.printErrAndExit("Error: failed to find a directory containing RNA fusion workflow docs? "+rnaFuseDir);
+				if (oncoKBConfig == null || oncoKBConfig.exists()==false) Misc.printErrAndExit("Error: failed to find an OncoKB configuration file, see starFusion.README.sh. "+ oncoKBConfig);
 				RNAFusionDocs = IO.extractFiles(rnaFuseDir);
 			}
 
@@ -907,7 +908,7 @@ public class TNRunner2 {
 				IO.pl("Variant annotation workflow directory\t"+annoWorkflowDir);
 				IO.pl("Variant SpliceAI annotation workflow directory\t"+spliceAIWorkflowDir);
 				IO.pl("OncoTree classification workflow directory\t"+oncoTreeDocsDir);
-				if (annoWorkflowDir!=null) IO.pl("OncoKB configuration file\t"+ oncoKBConfig);
+				if (annoWorkflowDir!=null || RNAFusionDocs!=null) IO.pl("OncoKB configuration file\t"+ oncoKBConfig);
 				IO.pl("Sample concordance workflow directory\t"+sampleConWorkflowDir);
 				IO.pl("MSI workflow directory\t"+msiWorkflowDir);
 				IO.pl("LoH workflow directory\t"+lohWorkflowDir);
@@ -972,12 +973,12 @@ public class TNRunner2 {
 	public static void printDocs(){
 		IO.pl("\n" +
 				"**************************************************************************************\n" +
-				"**                                 TNRunner2 : May 2026                             **\n" +
+				"**                                 TNRunner2 : Oct 2026                             **\n" +
 				"**************************************************************************************\n" +
 				"TNRunner2 is designed to execute several containerized workflows on tumor normal\n"+
 				"datasets via a slurm cluster.  Based on the availability of paired fastq datasets, \n"+
 				"alignments are run, somatic and germline variants are called, and concordance measured\n"+
-				"between sample crams. To execute TNRunner, create the following directory structure,\n"+
+				"between sample crams. To execute TNRunner2, create the following directory structure,\n"+
 				"link or copy in the corresponding paired end Illumina gzipped fastq files. To run \n"+
 				"GATK Joint Genotyping on sample sets where this has been run before, delete the\n "+
 				"GermlineVariantCalling/GATK* and GATKJointGenotyping folders.\n"+
@@ -1016,7 +1017,7 @@ public class TNRunner2 {
 				"-C Workflow docs for launching GATK somatic variant calling.\n"+
 				"-m Workflow docs for launching MSI status calling.\n"+
 				"-a Workflow docs for launching variant annotation.\n"+
-				"-o If -a provide an OncoKB configuration file, see the annotator.README.sh\n"+
+				"-o If -a or -f provide an OncoKB config file, see the annotator or starFusion README\n"+
 				"-O Workflow docs for OncoTree Tempus tumor classification\n"+
 				"-I Workflow docs for launching SpliceAI variant annotations.\n"+
 				"-b Workflow docs for launching sample concordance.\n"+

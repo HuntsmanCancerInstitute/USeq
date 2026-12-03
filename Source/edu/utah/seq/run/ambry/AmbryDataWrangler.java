@@ -17,7 +17,6 @@ import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import org.json.JSONArray;
 import org.json.JSONObject;
-
 import edu.utah.hci.bioinfo.smm.Subject;
 import edu.utah.hci.bioinfo.smm.SubjectMatchMaker;
 import util.bio.annotation.Bed;
@@ -29,25 +28,27 @@ public class AmbryDataWrangler {
 	//user fields
 	private File xlsxDirectory = null;
 	private File resultsDirectory = null;
-	private File fastaReference = null;
-	private File transcriptReference = null;
-	private File jannovarApp = null;
+	private File fastaHg38Reference = null;
+	private File fastaHg19Reference = null;
+	private File hgvsApp = null;
 	private File picard = null;
 	private File chainFile = null;
 	private File geneRegionFile = null;
 	private File ambryPmrFile = null;
 	private File smmRegistryDirectory = null;
+	private File old2CurrentTranscripts = null;
 	private boolean verbose = true;
 	
 	//internal
 	private AmbryXlsxParser[] parsers = null;
 	private HashSet<String> transcriptCDots = new HashSet<String>();
-	private HashMap<String, String> cDotVcf = new HashMap<String,String>();
+	private HashMap<String, String[]> cDotHg19Vcf = new HashMap<String,String[]>();
 	private HashMap<String, AmbryPatient> allPatients = new HashMap<String, AmbryPatient>();
 	private HashMap<String, Bed> geneNameBed = null;
 	private HashSet<String> ambryTestIds = null;
 	private File individualPatientResults = null;
 	private int numPriorResults = 0;
+	private HashMap<String, String> old2NewTranscripts = null;
 	
 	//ordered files for the SubjectMatchMaker and Ambry Data Wrangler
 	private ArrayList<String> patientSMMInfo = new ArrayList<String>();
@@ -62,17 +63,16 @@ public class AmbryDataWrangler {
 		try {
 			processArgs(args);
 			
+			loadTranscriptsVersions();
+			
 			parseBulkSpreadsheets();
 			
-			convertCDotAnnotations();
-			
+			convertCDotAnnoBioCommons();
+
 			groupPatients();
 			
 			assignVcfsCoordinates();
 			
-			findAmbryCoorNoVcf();
-			
-			//crossMap2Hg38();
 			picardLiftoverHg38();
 			
 			parseGeneBedFile();
@@ -81,11 +81,7 @@ public class AmbryDataWrangler {
 			
 			writeOutTmpResults();
 			
-			if (smmRegistryDirectory != null && patientSaveDir.size()!=0) {
-				runSubjectMatchMaker();
-				// takes a very long time so skip and do in snakemake 
-				// IO.deleteDirectoryViaCmdLine(individualPatientResults);
-			}
+			if (smmRegistryDirectory != null && patientSaveDir.size()!=0) runSubjectMatchMaker();
 			
 			IO.pl("\nAll complete!");
 			
@@ -95,6 +91,13 @@ public class AmbryDataWrangler {
 		}
 	}
 	
+	private void loadTranscriptsVersions() {
+		if (old2CurrentTranscripts != null) {
+			old2NewTranscripts = IO.loadFileIntoHashMap(old2CurrentTranscripts);
+			IO.pl("Loaded "+old2NewTranscripts.size()+" transcript IDs to convert");
+		}
+	}
+
 	private void runSubjectMatchMaker() throws IOException {
 		IO.pl("\nRunning the SubjectMatchMaker with patient PHI to find or create their PMR IDs...");
 		//make dir to hold phi
@@ -154,6 +157,8 @@ public class AmbryDataWrangler {
 		//Collect dates to sort for most recent date
 		
 		for (AmbryPatient ap: allPatients.values()) {
+			
+			
 			TreeMap<Date, AmbryResult> dateResult = new TreeMap<Date, AmbryResult>();
 			//sort results by date earliest old to newest most recent
 			for (AmbryResult ar: ap.getAmbryResults()) {
@@ -167,13 +172,18 @@ public class AmbryDataWrangler {
 			HashSet<String> testedGenes = new HashSet<String>();
 			
 			//load the results starting older to most recent, the most recent will replace an older for dups
-			for (AmbryResult ar: dateResult.values()) {
-				if (ar.isTestedButNoGeneResults()) addGenes(testedGenes, ar);
+			//for (AmbryResult ar: dateResult.values()) {
+			
+			//just add all, the dups will get hashed out
+			for (AmbryResult ar: ap.getAmbryResults()) {
+				if (ar.isTestedButNoGeneResults()) {
+					addGenes(testedGenes, ar);
+				}
 				else {
 					boolean variantsFound = false;
 					for (AmbryGeneResult ag: ar.getGeneResultsWithParsibleResults()) {
 						//any coordinates?
-						String[] chrPosRefAlt = ag.getHg38Coordinates();
+						String[] chrPosRefAlt = ag.getVcfHg38ChromPosRefAlt();
 						if (chrPosRefAlt !=null) {
 							hg38VcfKeyAGR.put(Misc.stringArrayToString(chrPosRefAlt, "_"), ag);
 							variantsFound = true;
@@ -182,7 +192,7 @@ public class AmbryDataWrangler {
 					if (variantsFound) addGenes(testedGenes,ar);
 				}
 			}
-			
+
 			//any results to write out?
 			if (testedGenes.size()!=0) {
 				Date lastDate = dateResult.lastKey();
@@ -191,9 +201,8 @@ public class AmbryDataWrangler {
 			}
 		}
 		
-		IO.pl("\tNumber new results for annotating:\t"+patientSaveDir.size());
-		IO.pl("\tNumber old results skipped:\t"+numPriorResults);
-		
+		IO.pl("\tNumber new patient results for annotating:\t"+patientSaveDir.size());
+		IO.pl("\tNumber old patient results skipped:\t"+numPriorResults);
 	}
 
 	private void writeOutVcfAndBed(AmbryPatient ap, HashSet<String> testedGenes, HashMap<String, AmbryGeneResult> hg38VcfKeyAGR, Date date, AmbryResult lastAR) throws Exception {
@@ -230,11 +239,11 @@ public class AmbryDataWrangler {
 		//Is this already in the PMR
 
 		if (ambryTestIds.contains(fileNameNoPhys)) {
-			//IO.pl("\tFound "+fileNameNoPhys+" in the PMR, skipping");
+			IO.pl("\tFound "+fileNameNoPhys+" in the PMR, skipping");
 			numPriorResults++;
 			return;
 		}
-		//else IO.pl("\tWriting bed and vcf files for "+fileNameNoPhys);
+		else IO.pl("\tWriting bed and vcf files for "+fileNameNoPhys);
 		
 		//make tmp dir for writing files
 		File tmpPatientSaveDir = new File(individualPatientResults, fileNameNoPhys);
@@ -357,7 +366,7 @@ public class AmbryDataWrangler {
 				"LiftoverVcf", 
 				"-C", chainFile.getCanonicalPath(),
 				"-I", vcfHg19.getCanonicalPath(), 
-				"-R", fastaReference.getCanonicalPath(), 
+				"-R", fastaHg38Reference.getCanonicalPath(), 
 				"-O", vcfHg38.getCanonicalPath(),
 				"--REJECT", vcfHg38Reject.getCanonicalPath(),
 				"--USE_JDK_DEFLATER", "--USE_JDK_INFLATER"
@@ -366,12 +375,8 @@ public class AmbryDataWrangler {
 		String[] runLog = IO.executeViaProcessBuilder(cmd, false);
 		
 		//check log
-		for (String s: runLog) {
-			if (s.contains("Exception")) {
-				for (String x: runLog) IO.el("\t"+x);
-				throw new IOException ("Error executing: "+Misc.stringArrayToString(cmd, " "));
-			}
-		}
+		IO.el("\tChecking run log.......... ");
+		if (verbose) for (String s: runLog) IO.pl("\t"+s);
 		
 		loadMappedResults(vcfHg38);
 		
@@ -379,44 +384,6 @@ public class AmbryDataWrangler {
 		vcfHg38.delete();
 		vcfHg19.delete();
 		vcfHg38Reject.delete();
-	}
-
-	private void crossMap2Hg38() throws IOException {
-		IO.pl("\nCrossMapping Ambry genomic coordinates to Hg38...");
-		//CrossMap vcf {chainFile} {input} {hg38Index} {output}
-		
-		//create vcf from vcf coordinates from Ambry
-		File vcfHg19 = createHg19Vcf();
-		
-		
-		
-		
-		File vcfHg38 = new File (resultsDirectory, "vcfCrossMappedHg38_TmpDelme.vcf");
-		File vcfHg38UnMap = new File (resultsDirectory, "vcfCrossMappedHg38_TmpDelme.vcf.unmap");
-		
-		String[] cmd = { "crossMap.getCanonicalPath()", "vcf", 
-				chainFile.getCanonicalPath(), vcfHg19.getCanonicalPath(), fastaReference.getCanonicalPath(), 
-				vcfHg38.getCanonicalPath()
-		};
-		
-		String[] runLog = IO.executeViaProcessBuilder(cmd, false);
-		
-		//check log
-		for (String s: runLog) {
-			if (s.contains("Traceback") || s.contains("Error")) {
-				for (String x: runLog) IO.el("\t"+x);
-				throw new IOException ("Error executing: "+Misc.stringArrayToString(cmd, " "));
-			}
-		}
-		
-		Misc.printErrAndExit("hg19 vcf written to "+vcfHg19+ "\nhg38 "+vcfHg38);
-		
-		loadMappedResults(vcfHg38);
-		
-		//clean up
-		vcfHg38.delete();
-		vcfHg19.delete();
-		vcfHg38UnMap.delete();
 	}
 
 	private void loadMappedResults(File vcfHg38) throws IOException {
@@ -442,18 +409,9 @@ public class AmbryDataWrangler {
 				for (AmbryGeneResult ag: ar.getGeneResultsWithParsibleResults()) {
 					String vcfHg19Key = ag.getVcfHg19Key();
 					if (vcfHg19Key !=null) {
-						String[] hg38Coor = vcfKeyHg38Coor.get(vcfHg19Key);
+						String[] hg38Coor = vcfKeyHg38Coor.get(vcfHg19Key);					
 						//OK if this is null
 						ag.setVcfHg38ChromPosRefAlt(hg38Coor);
-						//compare to Jannovar
-						if (hg38Coor !=null && ag.getCDotHg38Vcf() !=null) {
-							String cDot = Misc.stringArrayToString(ag.getCDotHg38Vcf(),"_");
-							String liftover = Misc.stringArrayToString(hg38Coor, "_");
-							if (cDot.equals(liftover)== false) {
-								IO.pl("WARNING: CDot Hg38 "+cDot+" does not agree with remapped Hg38 "+
-										liftover+" for hg19 vcf "+vcfHg19Key+" assigning remapped to variant. Left align issue?");
-							}
-						}
 					}
 				}
 			}
@@ -498,43 +456,40 @@ public class AmbryDataWrangler {
 		return vcf;
 	}
 
-	private void findAmbryCoorNoVcf() {  
-		IO.pl("\nFinding results to export...");
-
-		IO.pl("Num patients "+allPatients.size());
-		int numGeneResultsWithCoord = 0;
-		int numResAmbCoorNoMapped = 0;
-		for (AmbryPatient ap: allPatients.values()) {
-			//IO.pl("\nPatient:\t"+ap.getPatientKey());
-			for (AmbryResult ar: ap.getAmbryResults()) {
-				//IO.pl("\tTest:\t"+ ar.getAccessionNumber()+"\t"+ar.getGeneticTestPanelOrdered());
-				for (AmbryGeneResult ag: ar.getGeneResultsWithParsibleResults()) {
-					//IO.pl("\t\tResult:\t"+ag.getTranscriptCDot()+"\tAmbryChrom:\t"+ag.getChromosome()+"\tMapped:\t"+ag.getCDotHg38Vcf());
-					if (ag.getChromosome()!=null || ag.getCDotHg38Vcf()!=null) numGeneResultsWithCoord++;
-					if (ag.getChromosome()!=null && ag.getCDotHg38Vcf()==null) numResAmbCoorNoMapped++;
-				}
-			}
-		}
-		IO.pl("Num results w/ genomic coor: "+numGeneResultsWithCoord);
-		IO.pl("Num coor results w/ no mapped: "+numResAmbCoorNoMapped);
-	}
-
 	private void assignVcfsCoordinates() {
 		IO.pl("\nAssigning vcf coordinates to cDot hgvs...");
 
 		for (AmbryPatient ap: allPatients.values()) {
 			for (AmbryResult ar: ap.getAmbryResults()) {
+				//for each gene result that was processed
 				for (AmbryGeneResult ag: ar.getGeneResultsWithParsibleResults()) {
+
+					//does it have a b37 biocommons vcf info from cdot conversion
+					String[] bc = null;
 					String geneResultTranscriptCDot = ag.getTranscriptCDot();
-					if (geneResultTranscriptCDot!=null && cDotVcf.containsKey(geneResultTranscriptCDot)) {
-						//#CHROM	POS	ID	REF	ALT	QUAL	FILTER	INFO
-						String[] fields = Misc.TAB.split(cDotVcf.get(geneResultTranscriptCDot));
-						String[] coor = new String[4];
-						coor[0] = fields[0];
-						coor[1] = fields[1];
-						coor[2] = fields[3];
-						coor[3] = fields[4];
-						ag.setCDotHg38Vcf(coor);
+					if (geneResultTranscriptCDot!=null && cDotHg19Vcf.containsKey(geneResultTranscriptCDot)) {
+						bc = cDotHg19Vcf.get(geneResultTranscriptCDot);
+					}
+					
+					//does it have spread sheet derived vcf?
+					String spreadsheetB37VcfKey = ag.getVcfHg19Key();
+					
+					//both found so compare
+					if (bc != null && spreadsheetB37VcfKey !=null) {
+						String bioCommB37VcfKey = bc[0]+"_"+bc[1]+"_"+bc[3]+"_"+bc[4];
+						if (spreadsheetB37VcfKey.equals(bioCommB37VcfKey) == false) {
+							IO.el("\tWARNING: B37 coordinates from cDot conversion "+bioCommB37VcfKey+
+							" don't match those in the Ambry spreadsheet "+spreadsheetB37VcfKey+ " for gene "+ag.getGeneResult()+" using Ambry spreadsheet");
+						}	
+					}
+					
+					//bc found but not spreadsheet coordinates? add in coordinates for liftover
+					if (bc != null && spreadsheetB37VcfKey == null) {
+						ag.setChromPass(true);
+						ag.setChromosome(bc[0]);
+						ag.setGenomicStart(bc[1]);
+						ag.setRef(bc[3]);
+						ag.setAlt(bc[4]);
 					}
 				}
 			}
@@ -562,61 +517,65 @@ public class AmbryDataWrangler {
 		IO.pl("\t\tTotal patients "+allPatients.size());
 		
 	}
-
-	private void convertCDotAnnotations() throws IOException {
-		IO.pl("\nConverting "+transcriptCDots.size()+" cDot annotations to genomic coordinates...");
+	
+	
+	
+	/**The Hg19 conversion is way more successful compared to using Hg38.*/
+	private void convertCDotAnnoBioCommons() throws IOException {
+		IO.pl("\nConverting "+transcriptCDots.size()+" cDot annotations to genomic coordinates with Biocommons...");
 		//write out the toConvert.txt file
 		File toCon = new File (resultsDirectory, "cDotsToConvert_TmpDelme.txt");
 		IO.writeHashSet(transcriptCDots, toCon);
 		
-		//Build and execute the jannovar command
+		//output
 		File vcf = new File (resultsDirectory, "convertedCDots_TmpDelme.vcf");
+		File error = new File (resultsDirectory, "convertedCDots_TmpDelme.err");
 		
-		String[] cmd = {"java", "-jar", "-Xmx2G", jannovarApp.getCanonicalPath(),
-				"hgvs-to-vcf", "-r", fastaReference.getCanonicalPath(), "-d",
-				transcriptReference.getCanonicalPath(), "-i",
-				toCon.getCanonicalPath(),
-				"-o", vcf.getCanonicalPath()};
-
-		String[] runLog = IO.executeViaProcessBuilder(cmd, false);
+		StringBuilder sb = new StringBuilder();
+		sb.append("module load python3\n");
+		sb.append("module load samtools\n");
+		sb.append("echo Starting conversions...\n");
+		sb.append("python "+hgvsApp.getCanonicalPath());
+		sb.append(" --assembly GRCh37");
+		sb.append(" --fasta "+ fastaHg19Reference.getCanonicalPath());
+		sb.append(" --input "+ toCon.getCanonicalPath());
+		sb.append(" --output "+ vcf.getCanonicalPath());
+		sb.append(" --errors "+ error.getCanonicalPath());
+		
+		IO.pl("\tExecuting: \n"+sb);
+		String[] runLog = IO.executeShellScript(sb.toString(), resultsDirectory);
+		
 		//check log
-		for (String s: runLog) {
-			if (s.contains("Exception")) {
-				for (String x: runLog) IO.el("\t"+x);
-				throw new IOException ("Error executing: "+Misc.stringArrayToString(cmd, " "));
-			}
-		}
+		IO.el("\tChecking run log.......... ");
 		if (verbose) for (String s: runLog) IO.pl("\t"+s);
 		
-		loadJannovarResults(toCon, vcf);
+		loadBioCommonsResults(vcf);
 		
 		//clean up
 		toCon.delete();
 		vcf.delete();
+		error.delete();
 	}
-
-	private void loadJannovarResults(File toCon, File vcf) throws IOException {
+	
+	private void loadBioCommonsResults(File vcf) throws IOException {
+		
 		//load results
 		String[] vcfLines = IO.loadFile(vcf);
-		String[] input = IO.loadFile(toCon);
 		
-		int chromIndex = -1;
-		for (int i=0; i< vcfLines.length; i++) {
-			if (vcfLines[i].startsWith("#CHROM")) {
-				chromIndex = i+1;
+		for (int i=0; i<vcfLines.length; i++) {
+			if (vcfLines[i].startsWith("#") == false) {
+				// 16      23649188        .       G       A       .       .       HGVS=NM_024675.3:c.194C>T
+				//  0          1           2       3       4       5       6                  7
+				String[] f = Misc.TAB.split(vcfLines[i]);
+				if (f[7].startsWith("HGVS=")==false) throw new IOException("Failed to find HGVS= in this biocommons vcf line "+vcfLines[i]);
+				String inputHgvs = f[7].substring(5);
+				cDotHg19Vcf.put(inputHgvs, f);
 			}
 		}
-		if (chromIndex == -1) throw new IOException ("\nERROR: #CHROM line not found in Jannovar output file "+vcf);
-		
-		for (int i=0; i<input.length; i++) {
-			int index = i+ chromIndex;
-			if (vcfLines[index].contains("PARSE_ERROR")== false) {
-				if (verbose) IO.pl(input[i]+ " -> "+vcfLines[index]);
-				cDotVcf.put(input[i], vcfLines[index]);
-			}
-		}
-		IO.pl("\tNumber converted "+cDotVcf.size());
+		IO.pl("\tNumber converted "+cDotHg19Vcf.size());
 	}
+
+
 
 	private void parseBulkSpreadsheets() throws Exception {
 		IO.pl("Parsing Ambry bulk spreadsheets...");
@@ -625,7 +584,7 @@ public class AmbryDataWrangler {
 		ArrayList<AmbryXlsxParser> parsersAL = new ArrayList<AmbryXlsxParser>();
 		for (int i=0; i< xlsx.length; i++) {
 			if (xlsx[i].getName().startsWith("~")) continue;
-			AmbryXlsxParser p = new AmbryXlsxParser(xlsx[i], verbose);
+			AmbryXlsxParser p = new AmbryXlsxParser(xlsx[i], verbose, old2NewTranscripts);
 			transcriptCDots.addAll(p.getTranscriptCDots());
 			parsersAL.add(p);
 		}
@@ -672,14 +631,16 @@ public class AmbryDataWrangler {
 					switch (test){
 					case 'x': xlsxDirectory = new File(args[++i]); break;
 					case 'r': resultsDirectory = new File(args[++i]); break;
-					case 'j': jannovarApp = new File(args[++i]); break;
-					case 'f': fastaReference = new File(args[++i]); break;
-					case 't': transcriptReference = new File(args[++i]); break;
+					case 'j': hgvsApp = new File(args[++i]); break;
+					case 'f': fastaHg38Reference = new File(args[++i]); break;
+					case 't': fastaHg19Reference = new File(args[++i]); break;
+					case 'o': old2CurrentTranscripts = new File(args[++i]); break;
 					case 'p': picard = new File(args[++i]); break;
 					case 'c': chainFile = new File(args[++i]); break;
 					case 'g': geneRegionFile = new File(args[++i]); break;
 					case 'a': ambryPmrFile = new File(args[++i]); break;
 					case 's': smmRegistryDirectory = new File(args[++i]); break;
+					case 'q': verbose = false; break;
 					default: Misc.printErrAndExit("\nProblem, unknown option! " + mat.group());
 					}
 				}
@@ -696,26 +657,24 @@ public class AmbryDataWrangler {
 		if (resultsDirectory.exists()==false || resultsDirectory.isDirectory()==false) Misc.printErrAndExit("\nERROR: failed to find or make your results directory.\n");
 		individualPatientResults = new File(resultsDirectory,"IndividualPatientResults");
 		individualPatientResults.mkdir();
-		if (jannovarApp == null || jannovarApp.exists()==false) Misc.printErrAndExit("\nERROR: please provide a path to your jannovar-cli-xxx.jar file.\n");
-		if (fastaReference == null || fastaReference.exists()==false) Misc.printErrAndExit("\nERROR: please provide a path to your fasta reference file with fai index and dict files in the parent directory.\n");
-		if (transcriptReference == null || transcriptReference.exists()==false) Misc.printErrAndExit("\nERROR: please provide a path to your jannovar serialized transcript reference file.\n");
+		if (hgvsApp == null || hgvsApp.exists()==false) Misc.printErrAndExit("\nERROR: please provide a path to the hgvs_to_vcf.py app.\n");
+		if (fastaHg38Reference == null || fastaHg38Reference.exists()==false) Misc.printErrAndExit("\nERROR: please provide a path to your Hg38 fasta reference file with fai index and dict files in the parent directory.\n");
+		if (fastaHg19Reference == null || fastaHg19Reference.exists()==false) Misc.printErrAndExit("\nERROR: please provide a path to your Hg19 fasta reference file with fai index and dict files in the parent directory.\n");
 		if (picard == null || picard.exists()==false) Misc.printErrAndExit("\nERROR: please provide a path to your picard.jar executable.\n");
 		if (chainFile == null || chainFile.exists()==false) Misc.printErrAndExit("\nERROR: please provide a path to your hg19ToHg38.over.chain.gz file.\n");
 		if (geneRegionFile == null || geneRegionFile.exists()==false) Misc.printErrAndExit("\nERROR: please provide a path to your bed file containing gene coordinates to use in creating an interrogated gene file for each patient.\n");
 		if (ambryPmrFile == null || ambryPmrFile.exists()==false) Misc.printErrAndExit("\nERROR: please provide a path to file containing Ambry files currently present in the PMR.\n");
-		
-
 	}
 
 
 	public static void printDocs(){
 		IO.pl("\n" +
 				"**************************************************************************************\n" +
-				"**                        Ambry Data Wrangler : January 2026                        **\n" +
+				"**                        Ambry Data Wrangler : Dec 2026                            **\n" +
 				"**************************************************************************************\n" +
-				"App for parsing xlsx bulk results spreadsheets to vcf, bed, and json results. Uses\n"+
-				"Jannovar to convert Ambry cDots to vcf coordinates. Uses Liftover to convert the hg19\n"+
-				"Ambry chrom pos ref alt to hg38. Patient results with cDots that cannot be converted\n"+
+				"App for parsing xlsx bulk results spreadsheets to vcf, bed, and json results. Uses the\n"+
+				"Biocommons API to convert Ambry cDots to vcf coordinates. Uses Liftover to convert the\n"+
+				"hg19 chrom pos ref alt to hg38. Patient results with cDots that cannot be converted\n"+
 				"and don't contain Ambry vcf info are skipped. Patient reports with no results are\n"+
 				"saved. Use the patientInfoForSMM_PHI.txt file to map patient PHI to PMR IDs. Use the  \n"+
 				"patientFileNames.txt to link the PMR IDs to the files written to the -r Dir.\n"+
@@ -723,10 +682,13 @@ public class AmbryDataWrangler {
 				"\nOptions:\n"+
 				"-x Directory containing xlsx files from Ambry\n" +
 				"-r Directory to write out the results.\n"+
-				"-j Path to your jannovar-cli jar file, see https://github.com/charite/jannovar\n"+
-				"-t Path to your jannovar serialized transcript file.\n"+
-				"-f Path to your matching fasta reference file with fai index and dict files in the\n"+
-				"      parent directory.\n"+
+				"-j Path to the hgvs_to_vcf.py script.\n"+
+				"-f Path to your matching Hg38 fasta reference file with fai index and dict files in\n"+
+				"      the parent directory.\n"+
+				"-t Path to your matching b37/GRCh37 fasta reference file with fai index and dict files\n"+
+				"      in the parent directory.\n"+
+				"-o Path to a tab delimited file containing old to current transcript versions, e.g.\n"+
+				"      NM_002439.3	NM_002439.5, one per line.\n"+
 				"-p Path to the picard.jar executable.\n"+
 				"-c Path to the hg19ToHg38.over.chain.gz liftover chain file.\n"+
 				"-g Path to the gene region bed file for all interrogated Ambry genes.\n"+
@@ -735,10 +697,11 @@ public class AmbryDataWrangler {
 				"-s (Optional) Path to a directory containing the currentRegistry_xxx file for the PMR\n"+
 				"      and SubjectMatchMaker. This will move the parsed dirs into a YJobs/PmrID/...\n"+
 				"      structure\n"+
+				"-q Quiet output.\n"+
 				
                 "\nExample: java -jar -Xmx2G ~/USeqApps/AmbryDataWrangler -x AmbryExpoFiles -r Results\n"+
-                "   -j ~/Apps/jannovar-cli-0.36.jar -f ~/Refs/hs38DH.fa -a ~/Refs/ambryPmr.txt -t \n"+
-                "   ~/Refs/refseq_curated_109_hg38.ser -p ~/Apps/picard.jar -c \n"+
+                "   -j ~/Apps/hgvs_to_vcf.py -f ~/Refs/hs38DH.fa -t ~/Refs/human_g1k_v37.fa -a \n"+
+                "   ~/Refs/ambryPmr.txt -o ~/Refs/oldNewTranscriptVersions.txt -p ~/Apps/picard.jar -c \n"+
                 "   ~/Refs/hg19ToHg38.over.chain.gz -g ~/Refs/hg38AmbryGeneRegionsAug2025.bed \n"+
                 "   -s ~/PmrRegisry/"+
                 "\n"+

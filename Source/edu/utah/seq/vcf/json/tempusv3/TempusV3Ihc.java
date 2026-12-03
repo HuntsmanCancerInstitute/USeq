@@ -2,7 +2,10 @@ package edu.utah.seq.vcf.json.tempusv3;
 
 import java.io.IOException;
 import org.json.JSONObject;
+
+import util.gen.IO;
 import util.gen.Json;
+import util.gen.Misc;
 
 
 /**Seems like there are only two IHC tests, pdl1 and mmr.  More might follow. This will look for new ones and error out.*/
@@ -17,6 +20,7 @@ public class TempusV3Ihc {
 	private String mmrResult = null;	//"abnormal", "?"
 	
 	public TempusV3Ihc (JSONObject obj, TempusV3Json2Vcf parser) throws IOException {
+
 		if (obj.isNull("ihc")) return;
 		
 		JSONObject ihcObj = obj.getJSONObject("ihc");
@@ -27,6 +31,7 @@ public class TempusV3Ihc {
 		boolean otherFound = false;
 				
 		for (String keyName: ihcObj.getNames(ihcObj)) {
+
 			if (keyName.equals("pdl1")) pdlFound = true;
 			else if (keyName.equals("mmr")) mmrFound = true;
 			else otherFound = true;
@@ -43,6 +48,12 @@ public class TempusV3Ihc {
 				pdl1CombinedPositiveScore = Json.forceGetString(interp, "combinedPositiveScore");
 				pdl1PercentTumorCellStaining = Json.forceGetString(interp, "percentTumorCellStaining");
 				pdl1PercentImmuneCellStaining = Json.forceGetString(interp, "percentImmuneCellStaining");
+				//good info even if result is null
+				if (pdl1Result == null) {
+					if (pdl1TumorProportionScore!=null || pdl1CombinedPositiveScore!=null || pdl1PercentTumorCellStaining!=null || pdl1PercentImmuneCellStaining!=null) {
+						pdl1Result = "NA";
+					}
+				}
 			}
 		}
 		

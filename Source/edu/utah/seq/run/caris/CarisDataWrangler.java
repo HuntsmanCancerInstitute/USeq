@@ -201,12 +201,14 @@ public class CarisDataWrangler {
 				//pull the testID
 				//2022-03-16 12:00:11 11912006509 DNA_TN22-116244_S32.R1.fastq.gz
 				//    0          1         2                  3
+				//2026-11-20 08:45:48 5785084435 cfRNA_TN26-321270_S45.R1.fastq.gz
+				//    0          1         2                  3
 				String[] tokens = Misc.WHITESPACE.split(line);
 				if (tokens.length != 4) continue;
 				String fileName = tokens[3];
 				String[] splitName = Misc.UNDERSCORE.split(tokens[3]);
 				String testID = null;
-				if (fileName.startsWith("DNA_TN") || fileName.startsWith("RNA_TN"))  testID = splitName[1];
+				if (fileName.startsWith("DNA_TN") || fileName.startsWith("RNA_TN") || fileName.startsWith("cfRNA_TN"))  testID = splitName[1];
 				else if (fileName.startsWith("TN")) testID = splitName[0];
 				else {
 					boolean errorIt = true;
@@ -324,14 +326,14 @@ public class CarisDataWrangler {
 	public static void printDocs(){
 		IO.pl("\n" +
 				"**************************************************************************************\n" +
-				"**                             Caris Data Wrangler : Oct 2024                       **\n" +
+				"**                             Caris Data Wrangler : Nov 2026                       **\n" +
 				"**************************************************************************************\n" +
 				"The Caris Data Wrangler downloads complete patient datasets from an AWS bucket, parses\n"+
 				"the xml test file for patient info, fetches/makes coreIds using the SubjectMatchMaker\n"+
 				"app and assembles TNRunner compatible analysis directories. If indicated, it will\n"+
 				"delete AWS objects that were successfully downloaded. A deidentified version of the\n"+
 				"xml report is saved. Do look at the log output at the failing patient datasets and\n"+
-				"resolve the issues (e.g. multiple xmls, multiple vcf, for the same Caris ID).\n"+
+				"resolve the issues (e.g. multiple xmls, multiple vcf, for the same Caris Id).\n"+
 				
 				"\nOptions:\n"+
 				"-b S3 URI where Caris files are placed\n"+

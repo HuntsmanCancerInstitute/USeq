@@ -1,6 +1,7 @@
 package edu.utah.seq.vcf.json.tempusv3;
 
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 
@@ -130,6 +131,44 @@ public class TempusV3Specimen {
 			TempusV3Json2Vcf.add(originPathLabDiagnosis, tempusJson2Vcf.diagnosis);
 		}
 		
+	}
+	
+	public void replaceDatesWithRandom(HashMap<String,String> dateRandom) throws Exception {
+		if (collectionDate != null && collectionDate.length()>0) {
+			String random = dateRandom.get(collectionDate);
+			//generate new random string?
+			if (random == null) {
+				boolean ok = false;
+				for (int i=0; i< 10; i++) {
+					random = Misc.getRandomString(15);
+					if (dateRandom.containsKey(random) == false) {
+						ok = true;
+						dateRandom.put(collectionDate, random);
+						break;
+					}
+				}
+				if (ok == false) throw new Exception("Failed to generate a random String for date "+collectionDate);
+			}
+			//replace collection date with the random String
+			collectionDate = random;
+		}
+	}
+	
+	public String fetchPathLabInfo() {
+		ArrayList<String> al = new ArrayList<String>();
+		if (blockId !=null) al.add(blockId);
+		else al.add("null");
+		if (caseId !=null) al.add(caseId);
+		else al.add("null");
+		if (tumorPercentage !=null) al.add(tumorPercentage.toString());
+		else al.add("null");
+		if (primarySampleSite !=null) al.add(primarySampleSite);
+		else al.add("null");
+		if (originPathLabDiagnosis !=null) al.add(originPathLabDiagnosis);
+		else al.add("null");
+		if (collectionDate !=null) al.add(collectionDate);
+		else al.add("null");
+		return Misc.stringArrayListToString(al, "\t");
 	}
 	
 	/**Added to the vcf header*/

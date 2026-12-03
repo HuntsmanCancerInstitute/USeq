@@ -7,6 +7,8 @@ import java.util.LinkedHashMap;
 import org.json.JSONArray;
 import org.json.JSONException;
 import org.json.JSONObject;
+
+import edu.utah.hci.misc.Util;
 import htsjdk.samtools.reference.IndexedFastaSequenceFile;
 import util.bio.annotation.Bed;
 import util.gen.IO;
@@ -42,6 +44,15 @@ public class TempusV3GenomicVariants {
 		if (tmb != null) {
 			tumorMutationalBurden = Json.forceGetString(tmb, "tmb");
 			tumorMutationBurdenPercentile = Json.forceGetString(tmb, "tmbPercentile");
+			//both negative?
+			if (tumorMutationalBurden == null && tumorMutationBurdenPercentile == null) {
+				//v4?
+				JSONObject data = TempusV3Json2Vcf.getJsonObjectOrNull("data", tmb);
+				if (data != null) {
+					tumorMutationalBurden = Json.forceGetString(data, "value");
+					tumorMutationBurdenPercentile = Json.forceGetString(data, "percentile");
+				}
+			}
 		}
 		
 		//bloodTumorMutationalBurden

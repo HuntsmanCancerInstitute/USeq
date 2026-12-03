@@ -10,7 +10,7 @@ import util.gen.*;
 import java.util.*;
 
 /**
- * Takes one or more patient json v3.3+ reports from Tempus tests and converts the variants into vcf format. This is a mix of somatic, inherited, snv/indel, and cnvs.
+ * Takes one or more patient json v3.3+ v4+ reports from Tempus tests and converts the variants into vcf format. This is a mix of somatic, inherited, snv/indel, and cnvs.
  * @author david.nix@hci.utah.edu 
  **/
 public class TempusV3Json2Vcf {
@@ -25,7 +25,7 @@ public class TempusV3Json2Vcf {
 	private LinkedHashSet<String> keysToExport = null;
 	
 	//internal fields
-	private static String acceptedSchema = "v3."; 
+	private static String[] acceptedSchema = new String[]{"v3.", "v4."}; 
 	private IndexedFastaSequenceFile fasta = null;
 	private String source = null;
 	private HashMap<String, Bed> cnvGeneNameBed = null;
@@ -483,6 +483,7 @@ public class TempusV3Json2Vcf {
 
 	        //schema
 	        if (checkSchema(workingJsonObject)== false) {
+	        	if (verbose) IO.pl("\tSkipping, unsupported schema.");
 	        	return false;
 	        }
 	        
@@ -583,7 +584,9 @@ public class TempusV3Json2Vcf {
         JSONObject meta = object.getJSONObject("metadata");
         String jsonSchema = Json.getStringAttribute(meta, "schemaVersion");
         if (jsonSchema == null) Misc.printErrAndExit("\nschemaVersion not found! Aborting. ");
-        if (jsonSchema.startsWith(acceptedSchema)) return true;
+        for (String s: acceptedSchema) {
+        	if (jsonSchema.startsWith(s)) return true;
+        }
         return false;
 	}
 
@@ -762,15 +765,15 @@ public class TempusV3Json2Vcf {
 	public static void printDocs(){
 		System.out.println("\n" +
 				"**************************************************************************************\n" +
-				"**                            Tempus V3 Json 2 Vcf: May 2026                        **\n" +
+				"**                            Tempus V3 Json 2 Vcf: Nov 2026                        **\n" +
 				"**************************************************************************************\n" +
-				"This app groups json v3+ Tempus reports by patient and tumor. It then merges the \n"+
+				"This app groups json v3+ v4+ Tempus reports by patient and tumor. It then merges the \n"+
 				"variant, IHC, MMR, RNA results and generates a combine vcf with both germline and \n"+
 				"somatic snvs, indels, cnvs, and gene fusions.  Clinical attributes are included in the\n"+
 				"vcf header as well as written out to a spreadsheet. Vcfs from tumor only submissions\n"+
 				"may contain a mix of somatic and inherited variants. Vt normalize the exported vcfs,\n"+
 				"https://github.com/atks/vt and CrossMap https://github.com/liguowang/CrossMap the\n"+
-				"coordinates to hg38.\n"+
+				"coordinates to Hg38.\n"+
 
 				"\nOptions:\n"+
 				"-j Path to a directory containing json and vcf files downloaded from Tempus for one\n"+

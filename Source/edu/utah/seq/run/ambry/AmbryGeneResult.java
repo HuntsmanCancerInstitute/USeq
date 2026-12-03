@@ -1,5 +1,7 @@
 package edu.utah.seq.run.ambry;
 
+import java.util.HashMap;
+
 public class AmbryGeneResult {
 
 	//fields, using Ambry header names
@@ -28,7 +30,6 @@ public class AmbryGeneResult {
 	//cDot info
 	private boolean cDotPass = false;
 	private String transcriptCDot = null; 	// NM_000465.2:c.1935_1954dupTGAACAGGAAGAAAAGTATG
-	private String[] cDotHg38Vcf = null;	// from Jannovar chr16 68855966 G T
 	
 	//vcf info
 	private String vcfHg19Key = null;
@@ -38,7 +39,7 @@ public class AmbryGeneResult {
 	private boolean chromPass = false;
 	
 	public AmbryGeneResult(AmbryResult ambryResult, String geneResult, String nucleotide_id, String zygostiy, String c_variant, String p_variant, 
-			String method, String categoryDescription, String chromosome, String genomicStart, String ref, String alt) {
+			String method, String categoryDescription, String chromosome, String genomicStart, String ref, String alt, HashMap<String, String> old2NewTranscripts) {
 		this.ambryResult = ambryResult;
 		this.geneResult = geneResult;
 		this.nucleotide_id = nucleotide_id;
@@ -47,13 +48,20 @@ public class AmbryGeneResult {
 		this.p_variant = p_variant;
 		this.method = method;
 		this.categoryDescription = categoryDescription;
-		this.chromosome = chromosome;
 		// these are hg19
-		this.genomicStart = genomicStart;
+		this.chromosome = convertDoubleToIntString(chromosome);
+		this.genomicStart = convertDoubleToIntString(genomicStart);
 		this.ref = ref;
 		this.alt = alt;
 		
-		checkResults();
+		checkResults(old2NewTranscripts);
+	}
+	
+	public static String convertDoubleToIntString(String s) {
+		if (s==null) return null;
+		Double d = Double.parseDouble(s);
+		Integer i = d.intValue();
+		return i.toString();
 	}
 	
 	public static String fetchVcfHeader() {
@@ -71,27 +79,21 @@ public class AmbryGeneResult {
 		return sb.toString();
 	}
 	
-	private void checkResults() {
+	private void checkResults(HashMap<String, String> old2NewTranscripts) {
 		// do they provide chrom pos ref alt? 
 		if (chromosome !=null && genomicStart != null && ref != null && alt != null) chromPass = true;
 		// cDot info OK?
 		if (c_variant==null || c_variant.length()==0 || c_variant.startsWith("c.")==false || c_variant.contains("SVA") || nucleotide_id==null || nucleotide_id.length()==0) cDotPass = false;
 		else {
 			cDotPass = true;
+			//convert the transcript version?
+			if (old2NewTranscripts!=null && old2NewTranscripts.containsKey(nucleotide_id)) nucleotide_id = old2NewTranscripts.get(nucleotide_id);
 			transcriptCDot = nucleotide_id+ ":"+ c_variant;
 		}
 	}
 
 	public String getTranscriptCDot() {
 		return transcriptCDot;
-	}
-
-	public String[] getCDotHg38Vcf() {
-		return cDotHg38Vcf;
-	}
-
-	public void setCDotHg38Vcf(String[] cDotVcf) {
-		this.cDotHg38Vcf = cDotVcf;
 	}
 
 	public String getGeneResult() {
@@ -153,38 +155,31 @@ public class AmbryGeneResult {
 		return vcfHg19Key;
 	}
 
+	//from liftover
 	public String[] getVcfHg38ChromPosRefAlt() {
 		return vcfHg38ChromPosRefAlt;
 	}
 
+	//from liftover
 	public void setVcfHg38ChromPosRefAlt(String[] vcfHg38ChromPosRefAlt) {
 		this.vcfHg38ChromPosRefAlt = vcfHg38ChromPosRefAlt;
 	}
-
-	public String[] getHg38Coordinates() {
-		// trust the crossmapped Ambry coordinates first then cDot if necessary
-		if (vcfHg38ChromPosRefAlt != null) return vcfHg38ChromPosRefAlt;
-		if (cDotHg38Vcf != null) return cDotHg38Vcf;
-		return null;
-	}
 	
 	public String getVcfLine(String id) {
-		//chrom pos ref alt
-		String[] coor = getHg38Coordinates();
 		
 		// #CHROM	POS	ID	REF	ALT	QUAL	FILTER	INFO
 		StringBuilder sb = new StringBuilder();
 		
 		// chrom
-		sb.append(coor[0]); sb.append("\t");
+		sb.append(vcfHg38ChromPosRefAlt[0]); sb.append("\t");
 		// pos
-		sb.append(coor[1]); sb.append("\t");
+		sb.append(vcfHg38ChromPosRefAlt[1]); sb.append("\t");
 		// id
 		sb.append(id); sb.append("\t");
 		// ref
-		sb.append(coor[2]); sb.append("\t");
+		sb.append(vcfHg38ChromPosRefAlt[2]); sb.append("\t");
 		// alt
-		sb.append(coor[3]);
+		sb.append(vcfHg38ChromPosRefAlt[3]);
 		//qual filter
 		sb.append("\t.\t.\t");
 		//info
@@ -227,6 +222,26 @@ public class AmbryGeneResult {
 
 	public AmbryResult getAmbryResult() {
 		return ambryResult;
+	}
+
+	public void setChromosome(String chromosome) {
+		this.chromosome = chromosome;
+	}
+
+	public void setGenomicStart(String genomicStart) {
+		this.genomicStart = genomicStart;
+	}
+
+	public void setRef(String ref) {
+		this.ref = ref;
+	}
+
+	public void setAlt(String alt) {
+		this.alt = alt;
+	}
+
+	public void setChromPass(boolean chromPass) {
+		this.chromPass = chromPass;
 	}
 
 

@@ -13,6 +13,7 @@ import org.apache.poi.ss.usermodel.Sheet;
 import org.apache.poi.ss.usermodel.Workbook;
 import org.apache.poi.ss.usermodel.WorkbookFactory;
 import util.gen.IO;
+import util.gen.Misc;
 
 
 public class AmbryXlsxParser {
@@ -20,6 +21,7 @@ public class AmbryXlsxParser {
 	//fields
 	private HashMap<String, AmbryPatient> patientKeyResults = new HashMap<String, AmbryPatient>();
 	private HashSet<String> transcriptCDots = new HashSet<String>();
+	private HashMap<String, String> old2NewTranscripts;
 	
 	//header info
 	private LinkedHashMap<String, Integer> headerIndexName = null;
@@ -154,8 +156,10 @@ public class AmbryXlsxParser {
 	public int alt4Index = -1;
 
 
-	public AmbryXlsxParser(File xlsx, boolean debug) throws Exception {
+	public AmbryXlsxParser(File xlsx, boolean debug, HashMap<String, String> old2NewTranscripts) throws Exception {
 		if (debug) IO.pl("\nParsing\t'"+xlsx.getName()+"'");
+		this.old2NewTranscripts = old2NewTranscripts;
+		
 		parseIt(xlsx);
 		
 		if (debug) {
@@ -224,7 +228,9 @@ public class AmbryXlsxParser {
 			ArrayList<AmbryResult> results = p.getAmbryResults();
 			for (AmbryResult ar: results) {
 				for (AmbryGeneResult g: ar.getGeneResultsWithParsibleResults()) {
-					if (g.iscDotPass()) transcriptCDots.add(g.getTranscriptCDot());
+					if (g.iscDotPass()) {
+						transcriptCDots.add(g.getTranscriptCDot());
+					}
 				}
 			}
 		}
@@ -268,6 +274,7 @@ public class AmbryXlsxParser {
 	}
 
 	private void setColumnIndexes() {
+		//Misc.printHashMap(headerIndexName, "\t");
 		mrnIndex = headerIndexName.get( mrn );
 		patientFirstNameIndex = headerIndexName.get( patientFirstName );
 		patientLastNameIndex = headerIndexName.get( patientLastName );
@@ -333,7 +340,7 @@ public class AmbryXlsxParser {
 
 	private void parseTestResult(Row row) throws IOException {		
 		//Create patient key and fetch or make the patient
-		AmbryResult result = new AmbryResult(row, this);
+		AmbryResult result = new AmbryResult(row, this, old2NewTranscripts);
 		if (result.getPatientKey() == null) return;
 		
 		//should it be parsed?
@@ -350,7 +357,7 @@ public class AmbryXlsxParser {
 	}
 
 	public static void main(String[] args) throws Exception {
-		new AmbryXlsxParser(new File ("/Users/u0028003/HCI/ClinicalGenomics/Ambry/20Jan2026/ToParse/HuntsmanCancerInstituteDataTransfer_OrdersResults04.01.25-06.30.25.xlsx"), true);
+		new AmbryXlsxParser(new File ("/Users/u0028003/HCI/ClinicalGenomics/Ambry/24Nov2026/ToParse/HCI_01.01.26_03.31.26.xlsx"), true, null);
 	}
 
 	public HashSet<String> getTranscriptCDots() {

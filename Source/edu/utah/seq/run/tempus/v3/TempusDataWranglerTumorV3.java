@@ -2,10 +2,8 @@ package edu.utah.seq.run.tempus.v3;
 
 import java.io.File;
 import java.io.IOException;
-import java.text.SimpleDateFormat;
 import java.util.ArrayList;
 import java.util.Arrays;
-import java.util.Date;
 import java.util.TreeSet;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
@@ -108,7 +106,7 @@ public class TempusDataWranglerTumorV3 {
 
 
 	// aws --profile tempus s3 cp s3://bucket/
-	public void addVcfTarDownloadCmds(ArrayList<String> cmdsToExecute, String bucket, String profile, boolean verbose, ArrayList<File> tarFiles) throws IOException {
+	public void addVcfTarDownloadCmds(ArrayList<String[]> cmdsToExecute, String bucket, String profile, boolean verbose, ArrayList<File> tarFiles) throws IOException {
 		//vcfs
 		for (String vcfInfo: vcfAwsInfo) {
 			addAwsSyncCmd(vcfInfo, clinReportDir, cmdsToExecute, bucket, profile, verbose, tarFiles);
@@ -141,7 +139,7 @@ public class TempusDataWranglerTumorV3 {
 	}
 	
 	
-	private void addAwsSyncCmd(String awsInfo, File saveDir, ArrayList<String> cmdsToExecute, String bucket, String profile, boolean verbose, ArrayList<File> tarFiles) throws IOException {
+	private void addAwsSyncCmd(String awsInfo, File saveDir, ArrayList<String[]> cmdsToExecute, String bucket, String profile, boolean verbose, ArrayList<File> tarFiles) throws IOException {
 		String[] sizeAwsPath = Misc.WHITESPACE.split(awsInfo);
 		String fileName = sizeAwsPath[1].substring(sizeAwsPath[1].lastIndexOf('/')+1);
 		String prefix = sizeAwsPath[1].substring(0, sizeAwsPath[1].lastIndexOf('/')+1);
@@ -157,24 +155,36 @@ public class TempusDataWranglerTumorV3 {
 		//ok it's not a vcf so it should be unmodified and be the same size
 		else {
 			if (f.exists()) {
-				if (f.length() == Long.parseLong(sizeAwsPath[0])) alreadyExists = true;
+				if (f.length() == Long.parseLong(sizeAwsPath[0])) {
+					alreadyExists = true;
+					if (fileName.endsWith("tar.gz")) tarFiles.add(new File(saveDir, fileName));
+				}
 			}
-			IO.pl("\nNon VCF file sync request "+fileName+" exist? "+alreadyExists+" local size: "+f.length()+" aws size: "+sizeAwsPath[0]);
-			IO.pl("Stopping");
-			System.exit(1);
+			if (verbose) IO.pl("\nNon VCF file sync request "+fileName+" exist? "+alreadyExists+" local size: "+f.length()+" aws size: "+sizeAwsPath[0]);
 		}
 		
-		//does it exist?
+		//does it exist? 
 		if (alreadyExists) return;
 
 
 		//aws --profile tempus s3 sync --only-show-errors --exclude '*' \
 		//--include 'TL-25-MS175C45R1_20250410.germ.freebayes.vcf' s3://tm-huntsman/TL-25-MS175C45R1/DNA/ \
 		///scratch/general/pe-nfs1/u0028003/Tempus/TJobs/NqJ3xQ9DGw/Tempus/25uzrxwl_20250410/ClinicalReport/
-		String cmd = "aws --profile "+profile + " s3 sync --only-show-errors --exclude '*' --include '"+fileName +"' "+
-				bucket+ prefix +" "+ saveDir.getCanonicalPath()+"/";
+		//String cmd = "aws --profile "+profile + " s3 sync --only-show-errors --exclude '*' --include '"+fileName +"' "+
+				//bucket+ prefix +" "+ saveDir.getCanonicalPath()+"/";
+		
+		String[] cmd = new String[]{
+				"aws",
+				"--profile", profile, 
+				"s3", "sync",
+				"--only-show-errors",
+				"--exclude", "*",
+				"--include", fileName,
+				bucket+prefix,
+				saveDir.getCanonicalPath()+"/"
+		};
 		cmdsToExecute.add(cmd);
-		if (verbose) IO.pl("Adding '"+cmd+"'");
+		  
 		if (fileName.endsWith("tar.gz")) tarFiles.add(new File(saveDir, fileName));
 	}
 

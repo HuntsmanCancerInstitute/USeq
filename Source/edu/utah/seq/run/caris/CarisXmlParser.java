@@ -23,6 +23,7 @@ public class CarisXmlParser {
 	
 	private File xmlFile = null;
 	private File deidentifiedXmlFile = null;
+	private Document document = null;
 	
 	//patient info PHI
 	private String firstName = null;
@@ -34,15 +35,26 @@ public class CarisXmlParser {
 	private String gender = null; //M or F
 	private String mrn = null;
 	
+	//diagnosis info
+	private String diagnosis = null; 
+	private String pathologyLab = null;
+	
 	//physician info
 	private String firstNamePhysician = null;
 	private String lastNamePhysician = null;
+	
+	//sample info
+	private CarisSpecimen firstSpecimen = null;
 
 	
 	public CarisXmlParser(File xmlFile) throws Exception {
-		this.xmlFile = xmlFile;
-		loadPatientInfo();
-		//printInfo();
+		this.xmlFile = xmlFile; 
+		loadInfo();
+		// IO.pl("Printing deidentified doc...");
+		// printDocument(document);
+		// printInfo();
+
+		
 	}
 	
 	/**lastName firstName dobMonth(1-12) dobDay(1-31) dobYear(1900-2050) gender(M|F) mrn */
@@ -76,33 +88,27 @@ public class CarisXmlParser {
 		IO.pl(dob+" -> "+dobYear+" "+dobMonth+" "+dobDay);
 		IO.pl(gender+" "+mrn);
 		
+		//sample info
 	}
 
-	private void loadPatientInfo() throws Exception {
+	private void loadInfo() throws Exception {
 		DocumentBuilderFactory factory = DocumentBuilderFactory.newInstance();
 		DocumentBuilder builder = factory.newDocumentBuilder();
-		Document document = builder.parse(xmlFile);
+		document = builder.parse(xmlFile);
 		NodeList nodeList = document.getDocumentElement().getChildNodes();
 		for (int i = 0; i < nodeList.getLength(); i++) {
 			Node node = nodeList.item(i);
 			if (node instanceof Element) {
 				String nodeName = node.getNodeName();
-				if (nodeName.equals("patientInformation")) {
-//IO.pl("Parsing patient info...");
-					parseAndCleanPatientInformation(node);
-				}
-				else if (nodeName.equals("physicianInformation")) {
-//IO.pl("Parsing physician info...");
-					parsePhysicianInformation(node);
-				}
+				if (nodeName.equals("patientInformation")) parseAndCleanPatientInformation(node);
+				else if (nodeName.equals("physicianInformation")) parsePhysicianInformation(node);
+				else if (nodeName.equals("specimenInformation")) firstSpecimen = parseSpecimenInformation(node);
+				else if (nodeName.equals("pathologistInformation")) parsePathologistInformation(node);
 			}
 		}
-//IO.pl("Printing deidentified doc...");
-		printDocument(document);
-		
 	}
 	
-	public void printDocument(Document doc) throws Exception {
+	public void printDocument() throws Exception {
 		String name =  Misc.removeExtension(xmlFile.getCanonicalPath());
 		if (firstNamePhysician == null || lastNamePhysician == null) deidentifiedXmlFile = new File(name+"_deid.xml");
 		else deidentifiedXmlFile = new File(name+"_deid_"+firstNamePhysician+"_"+lastNamePhysician+".xml");
@@ -114,7 +120,7 @@ public class CarisXmlParser {
 	    transformer.setOutputProperty(OutputKeys.METHOD, "xml");
 	    transformer.setOutputProperty(OutputKeys.INDENT, "yes");
 	    transformer.setOutputProperty(OutputKeys.ENCODING, "UTF-8");
-	    transformer.transform(new DOMSource(doc), new StreamResult(new OutputStreamWriter(out, "UTF-8")));
+	    transformer.transform(new DOMSource(document), new StreamResult(new OutputStreamWriter(out, "UTF-8")));
 	    out.close();
 	}
 	
@@ -125,6 +131,53 @@ public class CarisXmlParser {
 			if (line.contains("<test_cancellation_reason>")) return true;
 		}
 		return false;
+	}
+	
+	/**Parses the first tumorSpecimenInformation, there might be more but these are ignored.*/
+	private CarisSpecimen parseSpecimenInformation(Node node) throws Exception {
+		//parse its children
+		NodeList childNodes = node.getChildNodes();
+		for (int j = 0; j < childNodes.getLength(); j++) {
+			Node cNode = childNodes.item(j);
+			if (cNode instanceof Element) {
+				String name = cNode.getNodeName();
+				//IO.pl("NNNNN "+name);
+				
+				if (name.equals("tumorSpecimenInformation")) {
+					CarisSpecimen cs = new CarisSpecimen();
+					
+					NodeList info = cNode.getChildNodes();
+					for (int x=0; x< info.getLength(); x++) {
+						Node i = info.item(x);
+						if (i instanceof Element) {
+							String key = i.getNodeName();
+							if (key.equals("specimenID")) cs.setSpecimenId(getLastChild("specimenID",i));
+							else if (key.equals("specimenAccessionID")) cs.setSpecimenAccessionId(getLastChild("specimenAccessionID",i));
+							else if (key.equals("specimenSite")) cs.setSpecimenSite(getLastChild("specimenSite",i));
+							else if (key.equals("specimenCollectionDate")) cs.setSpecimenCollectionDate(getLastChild("specimenCollectionDate",i));
+						}
+					}
+					
+					return cs;
+				}
+			}
+		}
+		return null;
+	}
+
+	/**Parses the first tumorSpecimenInformation, there might be more but these are ignored.*/
+	private void parsePathologistInformation(Node node) throws Exception {
+		//parse its children
+		NodeList childNodes = node.getChildNodes();
+		for (int j = 0; j < childNodes.getLength(); j++) {
+			Node cNode = childNodes.item(j);
+			if (cNode instanceof Element) {
+				String name = cNode.getNodeName();
+				if (name.equals("organization")) {
+					pathologyLab = getLastChild("organization",cNode);
+				}
+			}
+		}
 	}
 
 	private void parseAndCleanPatientInformation(Node node) throws Exception {
@@ -150,6 +203,8 @@ public class CarisXmlParser {
 					gender = getLastChild("gender",cNode);
 					parseGender();
 				}
+				//diagnosis, don't delete, hopefully this is from the Path Lab Report and not some summary from Caris
+				else if (name.equals("diagnosis")) diagnosis = getLastChild("diagnosis",cNode);
 				//fullName
 				else if (name.equals("fullName")) cNode.getParentNode().removeChild(cNode);
 				//middleName
@@ -239,11 +294,22 @@ public class CarisXmlParser {
 
 	/*For testing **/
 	public static void main(String[] args) throws Exception {
-		//File x = new File("/Users/u0028003/Downloads/Caris/TN22-126203_2022-04-11_11_30.xml");
+		//File x = new File("/Users/u0028003/Downloads/XmlForPathLabReportRequest/TN26-307433_20261009094638_deid_Palash_Asawa.xml");
 		//new CarisXmlParser(x);
-		File dir = new File("/Users/u0028003/Downloads/Caris/Delme_PHI");
+		File dir = new File("/Users/u0028003/Downloads/XmlForPathLabReportRequest/");
 		File[] xmls = IO.extractFiles(dir, ".xml");
-		for (File x : xmls) new CarisXmlParser(x);
+		for (File x : xmls) {
+			CarisXmlParser cxp = new CarisXmlParser(x);
+			CarisSpecimen s = cxp.firstSpecimen;
+			if (s != null) {
+				StringBuilder sb = new StringBuilder();
+				sb.append(x.getName()); sb.append("\t");
+				sb.append(cxp.getPathologyLab()); sb.append("\t");
+				sb.append(cxp.getDiagnosis()); sb.append("\t");
+				s.addPathLabRequestInfo(sb);
+				IO.pl(sb);
+			}
+		}
 	}
 
 	public File getXmlFile() {
@@ -279,6 +345,18 @@ public class CarisXmlParser {
 	}
 	public String getLastNamePhysician() {
 		return lastNamePhysician;
+	}
+
+	public String getDiagnosis() {
+		return diagnosis;
+	}
+
+	public CarisSpecimen getFirstSpecimen() {
+		return firstSpecimen;
+	}
+
+	public String getPathologyLab() {
+		return pathologyLab;
 	}
 
 }

@@ -117,6 +117,7 @@ public class TempusV3Variant{
 
 
 	public boolean addGenomicCoordinateInfo(String[] vcfLinesFirst, String[] vcfLinesSecond) throws IOException {
+	
 		if (gene == null || ( cVar == null && reportPos == null)) {
 			throw new IOException("\nMissing SNV Info for genomic coordinate parsing\n"+toString());
 		}		
@@ -204,8 +205,13 @@ public class TempusV3Variant{
 		if (posPat!=null && posPat.matcher(line).matches()) ok= true;
 		if (ok == false) return false;
 		
-		//likewise one of the genes must match
+		//likewise one of the genes must match or chrom pos must match
 		for (Pattern gene: genePats) if (gene.matcher(line).matches()) return true;
+		
+		//Split line by tabs
+		String[] vcfLine = Misc.TAB.split(line); 
+		if (reportChr != null && reportPos != null && reportChr.equals(vcfLine[0]) && reportPos.equals(vcfLine[1])) return true;
+		
 		return false;
 	}
 
