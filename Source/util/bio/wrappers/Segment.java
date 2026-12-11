@@ -5,7 +5,7 @@ import util.gen.*;
 /**This wraps Huber's segment() function in his 'tilingArray' R package.
  * Use it to divide each column of float[]s, in a tab delimited file, into 3 segments, 2 indexes.
  * The first row in the file should contain the number of subsequent floats in each column to use during segmentation.
- * Must have installed the BioConductor tilingArray package and it's 1/2 dozen or so dependancies.*/
+ * Must have installed the BioConductor tilingArray package and it's 1/2 dozen or so dependencies.*/
 public class Segment {
 	//fields
 	private File rApp;
